@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calculator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Figtree:wght@500;700&display=swap">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#dfe5ee;--shell:#f7f8fb;--lcd:#c9d8c5;--lcd-ink:#1f2a1f;--lcd-dim:#4d5e4d;
+  --key:#ffffff;--key-ink:#1c2433;--fn:#d5dce8;--op:#2f4a7a;--op-ink:#ffffff;
+  --eq:#e0a21b;--eq-ink:#1c1500;--line:#c3cbd9;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151f;--shell:#1a2130;--lcd:#2b3b2f;--lcd-ink:#c8f0c0;--lcd-dim:#8fb08a;
+    --key:#283246;--key-ink:#eef1f7;--fn:#344058;--op:#5b7fc2;--op-ink:#ffffff;
+    --eq:#e0a21b;--eq-ink:#1c1500;--line:#34405a;color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10151f;--shell:#1a2130;--lcd:#2b3b2f;--lcd-ink:#c8f0c0;--lcd-dim:#8fb08a;
+  --key:#283246;--key-ink:#eef1f7;--fn:#344058;--op:#5b7fc2;--op-ink:#ffffff;
+  --eq:#e0a21b;--eq-ink:#1c1500;--line:#34405a;color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--key-ink);
+  font-family:"Figtree",system-ui,sans-serif;display:grid;place-items:center;padding:16px}
+.calc{width:100%;max-width:360px;background:var(--shell);border-radius:24px;padding:16px;
+  box-shadow:0 12px 40px rgba(20,30,50,.18)}
+.lcd{background:var(--lcd);color:var(--lcd-ink);border-radius:14px;padding:10px 14px 12px;
+  font-family:"DM Mono",ui-monospace,monospace;text-align:right;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.18)}
+.tape{height:66px;overflow-y:auto;font-size:13px;color:var(--lcd-dim);line-height:1.5;
+  border-bottom:1px dashed var(--lcd-dim);margin-bottom:6px;display:flex;flex-direction:column;justify-content:flex-end}
+.tape div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.expr{min-height:20px;font-size:14px;color:var(--lcd-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.out{font-size:44px;font-weight:500;line-height:1.15;white-space:nowrap;overflow:hidden}
+.out.small{font-size:30px}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+button{font:700 22px "Figtree",system-ui,sans-serif;height:62px;border:0;border-radius:16px;
+  background:var(--key);color:var(--key-ink);cursor:pointer;box-shadow:0 2px 0 var(--line);
+  transition:transform .06s,box-shadow .06s}
+button:active{transform:translateY(2px);box-shadow:0 0 0 var(--line)}
+button:focus-visible{outline:3px solid var(--eq);outline-offset:2px}
+button.fn{background:var(--fn)}
+button.op{background:var(--op);color:var(--op-ink)}
+button.op.active{outline:3px solid var(--eq);outline-offset:-3px}
+button.eq{background:var(--eq);color:var(--eq-ink)}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px;color:var(--lcd-dim)}
+.foot button{height:auto;font-size:13px;padding:6px 10px;border-radius:10px;background:var(--fn);color:var(--key-ink);box-shadow:none}
+@media (prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<main class="calc" aria-label="Calculator">
+  <section class="lcd" aria-live="polite">
+    <div class="tape" id="tape" aria-label="History"></div>
+    <div class="expr" id="expr"></div>
+    <div class="out" id="out">0</div>
+  </section>
+  <div class="keys" id="keys">
+    <button class="fn" data-k="AC">AC</button>
+    <button class="fn" data-k="back" aria-label="Delete">⌫</button>
+    <button class="fn" data-k="%">%</button>
+    <button class="op" data-k="/" aria-label="Divide">÷</button>
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+    <button class="op" data-k="*" aria-label="Multiply">×</button>
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+    <button class="op" data-k="-" aria-label="Subtract">−</button>
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+    <button class="op" data-k="+" aria-label="Add">+</button>
+    <button class="fn" data-k="sign" aria-label="Change sign">±</button>
+    <button data-k="0">0</button>
+    <button data-k=".">.</button>
+    <button class="eq" data-k="=" aria-label="Equals">=</button>
+  </div>
+  <div class="foot">
+    <span>Keyboard works too</span>
+    <button id="clearTape" type="button">Clear history</button>
+  </div>
+</main>
+<script>
+(function(){
+  var SYM={"+":"+","-":"−","*":"×","/":"÷"};
+  var cur="0",prev=null,op=null,fresh=false,done=false,err=false,expr="",hist=[];
+  var $out=document.getElementById("out"),$expr=document.getElementById("expr"),$tape=document.getElementById("tape");
+
+  function clean(n){return parseFloat(Number(n).toPrecision(12));}
+  function group(s){
+    var neg=s[0]==="-";if(neg)s=s.slice(1);
+    var p=s.split("."),i=p[0].replace(/\B(?=(\d{3})+(?!\d))/g,",");
+    return (neg?"-":"")+i+(p.length>1?"."+p[1]:"");
+  }
+  function show(n){
+    var s=typeof n==="number"?String(clean(n)):n;
+    if(/e/.test(s)){s=Number(s).toExponential(6).replace(/\.?0+e/,"e");return s;}
+    return group(s);
+  }
+  function calc(a,o,b){
+    if(o==="+")return a+b;if(o==="-")return a-b;if(o==="*")return a*b;
+    if(o==="/")return b===0?null:a/b;return b;
+  }
+  function render(){
+    var t=err?"Can’t divide by zero":show(cur);
+    $out.textContent=t;
+    $out.className="out"+(t.length>11?" small":"");
+    $expr.textContent=expr;
+    $tape.innerHTML="";
+    hist.slice(-6).forEach(function(h){var d=document.createElement("div");d.textContent=h;$tape.appendChild(d);});
+    $tape.scrollTop=$tape.scrollHeight;
+    document.querySelectorAll("button.op").forEach(function(b){
+      b.classList.toggle("active",fresh&&op===b.dataset.k&&!done);
+    });
+  }
+  function reset(){cur="0";prev=null;op=null;fresh=false;done=false;err=false;expr="";}
+  function digit(d){
+    if(err)reset();
+    if(fresh||done){cur="0";fresh=false;if(done){expr="";prev=null;op=null;}done=false;}
+    if(cur.replace(/[-.]/g,"").length>=12)return;
+    cur=cur==="0"?d:(cur==="-0"?"-"+d:cur+d);
+  }
+  function dot(){
+    if(err)reset();
+    if(fresh||done){cur="0";fresh=false;if(done){expr="";prev=null;op=null;}done=false;}
+    if(cur.indexOf(".")<0)cur+=".";
+  }
+  function operator(o){
+    if(err)return;
+    var v=parseFloat(cur);
+    if(op&&!fresh&&!done){
+      var r=calc(prev,op,v);
+      if(r===null){err=true;expr="";return;}
+      prev=clean(r);cur=String(prev);
+    }else{prev=v;}
+    op=o;fresh=true;done=false;
+    expr=show(prev)+" "+SYM[o];
+  }
+  function equals(){
+    if(err||op===null||fresh)return;
+    var a=prev,b=parseFloat(cur),r=calc(a,op,b);
+    if(r===null){err=true;expr="";return;}
+    r=clean(r);
+    var line=show(a)+" "+SYM[op]+" "+show(b)+" = "+show(r);
+    hist.push(line);expr=show(a)+" "+SYM[op]+" "+show(b)+" =";
+    cur=String(r);done=true;
+  }
+  function percent(){
+    if(err)return;
+    var v=parseFloat(cur);
+    v=(prev!==null&&(op==="+"||op==="-"))?prev*v/100:v/100;
+    cur=String(clean(v));
+  }
+  function sign(){
+    if(err)return;
+    if(cur!=="0")cur=cur[0]==="-"?cur.slice(1):"-"+cur;
+  }
+  function back(){
+    if(err||fresh||done)return;
+    cur=cur.length>1&&!(cur.length===2&&cur[0]==="-")?cur.slice(0,-1):"0";
+  }
+  function press(k){
+    if(/^\d$/.test(k))digit(k);
+    else if(k===".")dot();
+    else if("+-*/".indexOf(k)>=0)operator(k);
+    else if(k==="="||k==="Enter")equals();
+    else if(k==="%")percent();
+    else if(k==="sign")sign();
+    else if(k==="back")back();
+    else if(k==="AC")reset();
+    render();
+  }
+  document.getElementById("keys").addEventListener("click",function(e){
+    var b=e.target.closest("button");if(b)press(b.dataset.k);
+  });
+  document.getElementById("clearTape").addEventListener("click",function(){hist=[];render();});
+  document.addEventListener("keydown",function(e){
+    if(e.metaKey||e.ctrlKey||e.altKey)return;
+    var k=e.key;
+    if(/^[\d.+\-*\/%=]$/.test(k)||k==="Enter"){e.preventDefault();press(k);}
+    else if(k==="Backspace"){e.preventDefault();press("back");}
+    else if(k==="Escape"||k==="Delete"){press("AC");}
+  });
+  render();
+})();
+</script>
+</body>
+</html>
